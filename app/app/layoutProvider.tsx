@@ -1,15 +1,15 @@
 /* eslint-disable*/
 "use client";
 
+import { buildClient } from "@/utils/ckbClient";
+import { getNetwork } from "@/utils/env";
 import { ccc } from "@ckb-ccc/connector-react";
 import { CSSProperties } from "react";
 import React from "react";
 
 export function LayoutProvider({ children }: { children: React.ReactNode }) {
     const defaultClient = React.useMemo(() => {
-        return process.env.NEXT_PUBLIC_IS_MAINNET === "true"
-            ? new ccc.ClientPublicMainnet()
-            : new ccc.ClientPublicTestnet();
+        return buildClient(getNetwork());
     }, []);
 
     return (
@@ -31,12 +31,16 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
             defaultClient={defaultClient}
             clientOptions={[
                 {
-                    name: "CKB Testnet",
-                    client: new ccc.ClientPublicTestnet(),
+                    name: "CKB Devnet",
+                    client: buildClient("devnet"),
                 },
                 {
-                    name: "CKB Mainnet",
-                    client: new ccc.ClientPublicMainnet(),
+                  name: "CKB Testnet",
+                  client: buildClient("testnet"),
+                },
+                {
+                  name: "CKB Mainnet",
+                  client: buildClient("mainnet"),
                 },
             ]}
         >
