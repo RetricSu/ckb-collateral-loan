@@ -1,0 +1,147 @@
+diff --git a/dist/wasm-debugger.d.ts.map b/dist/wasm-debugger.d.ts.map
+index d896ade7e18c93cdc1de45d7d456762ddede4cba..c3e36b90ac984bd71c7c8116eb1f52f243d9af32 100644
+--- a/dist/wasm-debugger.d.ts.map
++++ b/dist/wasm-debugger.d.ts.map
+@@ -1 +1 @@
+-{"version":3,"file":"wasm-debugger.d.ts","sourceRoot":"","sources":["../src/wasm-debugger.ts"],"names":[],"mappings":"AAuBA,MAAM,WAAW,MAAM;IACrB,MAAM,EAAE,MAAM,CAAC;IACf,MAAM,EAAE,MAAM,CAAC;IACf,MAAM,EAAE,MAAM,CAAC;CAChB;AAED;;;;;;;;;;;;;;;;;GAiBG;AACH,wBAAsB,GAAG,CACvB,aAAa,EAAE,MAAM,EAAE,EACvB,IAAI,EAAE,MAAM,EAAE,GACb,OAAO,CAAC,MAAM,CAAC,CA+DjB;AAED;;;;;GAKG;AACH,wBAAsB,kBAAkB,CACtC,MAAM,EAAE,MAAM,EACd,MAAM,EAAE,MAAM,GACb,OAAO,CAAC,IAAI,CAAC,CAuBf"}
+\ No newline at end of file
++{"version":3,"file":"wasm-debugger.d.ts","sourceRoot":"","sources":["../src/wasm-debugger.ts"],"names":[],"mappings":"AAwCA,MAAM,WAAW,MAAM;IACrB,MAAM,EAAE,MAAM,CAAC;IACf,MAAM,EAAE,MAAM,CAAC;IACf,MAAM,EAAE,MAAM,CAAC;CAChB;AAED;;;;;;;;;;;;;;;;;GAiBG;AACH,wBAAsB,GAAG,CACvB,aAAa,EAAE,MAAM,EAAE,EACvB,IAAI,EAAE,MAAM,EAAE,GACb,OAAO,CAAC,MAAM,CAAC,CAoFjB;AAED;;;;;GAKG;AACH,wBAAsB,kBAAkB,CACtC,MAAM,EAAE,MAAM,EACd,MAAM,EAAE,MAAM,GACb,OAAO,CAAC,IAAI,CAAC,CAuBf"}
+\ No newline at end of file
+diff --git a/dist/wasm-debugger.js b/dist/wasm-debugger.js
+index 1d37f3279109d48abd9fb294215bdbe83f0e7711..167ed7d9ee658e0a32cb3a59e59bd127b4c24322 100644
+--- a/dist/wasm-debugger.js
++++ b/dist/wasm-debugger.js
+@@ -10,6 +10,22 @@ function getNextFilename(basename) {
+     const random = randomBytes(4).toString("hex");
+     return `${timestamp}-${random}-${basename}`;
+ }
++/**
++ * Converts a Windows path to a POSIX-style path for WASI compatibility.
++ * On non-Windows platforms, returns the path unchanged.
++ * @param windowsPath - The path to convert
++ * @returns The POSIX-style path
++ */
++function toPosixPath(windowsPath) {
++    if (process.platform !== "win32") {
++        return windowsPath;
++    }
++    // Convert backslashes to forward slashes and handle drive letters
++    // e.g., "C:\Users\foo" -> "/c/Users/foo"
++    return windowsPath
++        .replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`)
++        .replace(/\\/g, "/");
++}
+ /**
+  * Executes the CKB debugger in a WebAssembly environment.
+  *
+@@ -40,7 +56,8 @@ export async function run(preopens_path, args) {
+     const preopens = {};
+     for (let i = 0; i < real_preopens_path.length; i++) {
+         const dir = path.dirname(real_preopens_path[i]);
+-        preopens[dir] = dir;
++        // Use POSIX path for key (WASI compatibility on Windows)
++        preopens[toPosixPath(dir)] = dir;
+     }
+     const wasm_debugger_path = path.join(__dirname, "../src/wasm/ckb-debugger.wasm");
+     if (!existsSync(wasm_debugger_path)) {
+@@ -52,10 +69,27 @@ export async function run(preopens_path, args) {
+     const stderrPath = path.join(".", getNextFilename(STDERR_FILENAME));
+     const stdoutFd = openSync(stdoutPath, "w");
+     const stderrFd = openSync(stderrPath, "w");
++    // Convert args that contain paths to POSIX style for WASI on Windows
++    const wasiArgs = args.map((arg) => {
++        const cleanArg = arg.replace(/^["']|["']$/g, ""); // Remove quotes
++        // Check if the arg looks like an absolute path (Windows or Unix)
++        if (path.isAbsolute(cleanArg)) {
++            return toPosixPath(cleanArg);
++        }
++        return cleanArg;
++    });
++    // Convert user-provided preopens to use POSIX keys
++    const normalizedPreopens = {};
++    for (const [key, value] of Object.entries(preopens)) {
++        normalizedPreopens[toPosixPath(key)] = value;
++    }
+     const wasi_host = new WASI({
+         version: "preview1",
+-        args: ["ckb-debugger", ...args],
+-        preopens: preopens,
++        args: ["ckb-debugger", ...wasiArgs],
++        preopens: {
++            "/": ".",
++            ...normalizedPreopens,
++        },
+         stdout: stdoutFd,
+         stderr: stderrFd,
+     });
+diff --git a/src/wasm-debugger.ts b/src/wasm-debugger.ts
+index ba074e0cac4358d3794df37243112ec3052cd3dc..79e5a1e2b00ff54a76897e6fe9b66f810da3303a 100644
+--- a/src/wasm-debugger.ts
++++ b/src/wasm-debugger.ts
+@@ -21,6 +21,23 @@ function getNextFilename(basename: string): string {
+   return `${timestamp}-${random}-${basename}`;
+ }
+ 
++/**
++ * Converts a Windows path to a POSIX-style path for WASI compatibility.
++ * On non-Windows platforms, returns the path unchanged.
++ * @param windowsPath - The path to convert
++ * @returns The POSIX-style path
++ */
++function toPosixPath(windowsPath: string): string {
++  if (process.platform !== "win32") {
++    return windowsPath;
++  }
++  // Convert backslashes to forward slashes and handle drive letters
++  // e.g., "C:\Users\foo" -> "/c/Users/foo"
++  return windowsPath
++    .replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`)
++    .replace(/\\/g, "/");
++}
++
+ export interface Result {
+   status: number;
+   stdout: string;
+@@ -63,7 +80,8 @@ export async function run(
+   const preopens: Record<string, string> = {};
+   for (let i = 0; i < real_preopens_path.length; i++) {
+     const dir = path.dirname(real_preopens_path[i]);
+-    preopens[dir] = dir;
++    // Use POSIX path for key (WASI compatibility on Windows)
++    preopens[toPosixPath(dir)] = dir;
+   }
+ 
+   const wasm_debugger_path = path.join(
+@@ -80,10 +98,30 @@ export async function run(
+ 
+   const stdoutFd = openSync(stdoutPath, "w");
+   const stderrFd = openSync(stderrPath, "w");
++
++  // Convert args that contain paths to POSIX style for WASI on Windows
++  const wasiArgs = args.map((arg) => {
++    const cleanArg = arg.replace(/^["']|["']$/g, ""); // Remove quotes
++    // Check if the arg looks like an absolute path (Windows or Unix)
++    if (path.isAbsolute(cleanArg)) {
++      return toPosixPath(cleanArg);
++    }
++    return cleanArg;
++  });
++
++  // Convert user-provided preopens to use POSIX keys
++  const normalizedPreopens: Record<string, string> = {};
++  for (const [key, value] of Object.entries(preopens)) {
++    normalizedPreopens[toPosixPath(key)] = value;
++  }
++
+   const wasi_host = new WASI({
+     version: "preview1",
+-    args: ["ckb-debugger", ...args],
+-    preopens: preopens,
++    args: ["ckb-debugger", ...wasiArgs],
++    preopens: {
++      "/": ".",
++      ...normalizedPreopens,
++    },
+     stdout: stdoutFd,
+     stderr: stderrFd,
+   });
