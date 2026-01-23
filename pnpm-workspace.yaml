@@ -1,2 +1,5 @@
 packages:
   - app
+
+patchedDependencies:
+  ckb-testtool: patches/ckb-testtool.patch
