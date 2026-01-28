@@ -1,12 +1,13 @@
 "use client"
 
 import Image from "next/image";
+import Link from "next/link";
 import ConnectWallet from "@/components/ConnectWallet";
 import scriptsJson from "@/deployment/scripts.json";
 import { getNetwork } from "@/utils/env";
 
 export default function Home() {
-  const hasDeployedContracts = 
+  const hasDeployedContracts =
     Object.keys(scriptsJson[getNetwork()] || {}).length > 0
 
   return (
@@ -24,7 +25,7 @@ export default function Home() {
               priority
             />
             <h1 className="text-2xl sm:text-3xl font-bold">
-              CKB Script App Template
+              CKB Collateral Loan
             </h1>
           </div>
           <ConnectWallet />
@@ -32,19 +33,64 @@ export default function Home() {
       </header>
 
       <main className="max-w-4xl mx-auto space-y-12">
-    
+        {/* Hero Section */}
+        <section className="text-center py-8">
+          <h2 className="text-4xl font-bold mb-4">
+            Trustless Collateral Loans on CKB
+          </h2>
+          <p className="text-xl text-gray-600 dark:text-gray-400 mb-8">
+            Lock CKB as collateral with HTLC-based smart contracts.
+            Repay with a secret preimage or let the lender claim after deadline.
+          </p>
+          <Link
+            href="/loan"
+            className="inline-block bg-green-600 hover:bg-green-700 text-white px-8 py-4 rounded-lg text-lg font-semibold transition-colors"
+          >
+            Launch App
+          </Link>
+        </section>
+
+        {/* How It Works */}
+        <section className="space-y-4">
+          <h3 className="text-xl font-semibold flex items-center gap-2">
+            <span className="text-2xl">🔄</span> How It Works
+          </h3>
+          <div className="grid sm:grid-cols-3 gap-4">
+            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
+              <div className="text-3xl mb-3">1️⃣</div>
+              <h4 className="font-medium mb-2">Create Loan</h4>
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                Borrower locks CKB as collateral with a secret preimage hash and deadline.
+              </p>
+            </div>
+            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
+              <div className="text-3xl mb-3">2️⃣</div>
+              <h4 className="font-medium mb-2">Repay</h4>
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                Borrower reveals the preimage to reclaim collateral before deadline.
+              </p>
+            </div>
+            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
+              <div className="text-3xl mb-3">3️⃣</div>
+              <h4 className="font-medium mb-2">Liquidate</h4>
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                If borrower defaults, lender claims collateral after deadline passes.
+              </p>
+            </div>
+          </div>
+        </section>
 
         {/* Contract Info Section */}
         <section className="space-y-4">
           <h3 className="text-xl font-semibold flex items-center gap-2">
-            <span className="text-2xl">📜</span> Contracts on {getNetwork()}
+            <span className="text-2xl">📜</span> Deployed Contracts ({getNetwork()})
           </h3>
           <div className="grid gap-4">
            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
             {hasDeployedContracts ? (
               <div className="space-y-3">
                 <div>
-                  <span className="ml-2 text-green-600 dark:text-green-400">
+                  <span className="text-green-600 dark:text-green-400">
                     {Object.keys(scriptsJson[getNetwork()] || {}).length} contract(s) deployed
                   </span>
                   <div>
@@ -59,7 +105,7 @@ export default function Home() {
                             <strong>Code Hash:</strong> {info.codeHash}
                           </p>
                           <p className="text-sm break-all">
-                            <strong>Tx Hash:</strong> {info.hashType}
+                            <strong>Hash Type:</strong> {info.hashType}
                           </p>
                         </div>
                       )
@@ -75,85 +121,7 @@ export default function Home() {
                 </code>
               </div>
             )}
-          </div> 
           </div>
-        </section>
-
-        {/* Quick Start */}
-        <section className="space-y-4">
-          <h3 className="text-xl font-semibold flex items-center gap-2">
-            <span className="text-2xl">⚡</span> Quick Start
-          </h3>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
-              <h4 className="font-medium mb-2">Build Contracts</h4>
-              <code className="block p-2 bg-black/[.05] dark:bg-white/[.06] rounded text-sm">
-                pnpm run build
-              </code>
-            </div>
-            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
-              <h4 className="font-medium mb-2">Run Tests</h4>
-              <code className="block p-2 bg-black/[.05] dark:bg-white/[.06] rounded text-sm">
-                pnpm test
-              </code>
-            </div>
-            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
-              <h4 className="font-medium mb-2">Add New Contract</h4>
-              <code className="block p-2 bg-black/[.05] dark:bg-white/[.06] rounded text-sm">
-                pnpm run add-contract my-contract
-              </code>
-            </div>
-            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
-              <h4 className="font-medium mb-2">Deploy to Network</h4>
-              <code className="block p-2 bg-black/[.05] dark:bg-white/[.06] rounded text-sm">
-                pnpm run deploy -- --network testnet
-              </code>
-            </div>
-          </div>
-        </section>
-
-        {/* Features */}
-        <section className="space-y-4">
-          <h3 className="text-xl font-semibold flex items-center gap-2">
-            <span className="text-2xl">✨</span> Template Features
-          </h3>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div className="flex items-start gap-3 p-4 border border-gray-200 dark:border-gray-700 rounded-lg bg-white/50 dark:bg-gray-800/50">
-              <span className="text-xl">📝</span>
-              <div>
-                <h4 className="font-medium">TypeScript Support</h4>
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Write contracts in TypeScript with full type checking
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3 p-4 border border-gray-200 dark:border-gray-700 rounded-lg bg-white/50 dark:bg-gray-800/50">
-              <span className="text-xl">🧪</span>
-              <div>
-                <h4 className="font-medium">Built-in Testing</h4>
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Jest integration with ckb-testtool for contract testing
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3 p-4 border border-gray-200 dark:border-gray-700 rounded-lg bg-white/50 dark:bg-gray-800/50">
-              <span className="text-xl">🔄</span>
-              <div>
-                <h4 className="font-medium">Multi-network Deploy</h4>
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Deploy to devnet, testnet, and mainnet with one command
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3 p-4 border border-gray-200 dark:border-gray-700 rounded-lg bg-white/50 dark:bg-gray-800/50">
-              <span className="text-xl">🔗</span>
-              <div>
-                <h4 className="font-medium">CCC Integration</h4>
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Next.js app with CCC wallet connection built-in
-                </p>
-              </div>
-            </div>
           </div>
         </section>
 

@@ -1,5 +1,36 @@
 {
-  "devnet": {},
+  "devnet": {
+    "collateral-loan.bc": {
+      "codeHash": "0x34e741652a92f04a1a3642bef10c7283d9c2f1ff873bd71fe012e267b962ff09",
+      "hashType": "data2",
+      "cellDeps": [
+        {
+          "cellDep": {
+            "outPoint": {
+              "txHash": "0xc3be67f4a084e9d16dc5852fe05f0d83e452a02d82e60bfd457f502fcdb9995c",
+              "index": 0
+            },
+            "depType": "code"
+          }
+        }
+      ]
+    },
+    "hello-world.bc": {
+      "codeHash": "0x68e6c55c513149a84bfb1d733cefda13cc8189a8cca2744e7487a6ce4167c0b2",
+      "hashType": "data2",
+      "cellDeps": [
+        {
+          "cellDep": {
+            "outPoint": {
+              "txHash": "0x7ef55853aaab703cb067d843e7a8462aa4b757959323e22348d4a6e736e3a562",
+              "index": 0
+            },
+            "depType": "code"
+          }
+        }
+      ]
+    }
+  },
   "testnet": {},
   "mainnet": {}
 }

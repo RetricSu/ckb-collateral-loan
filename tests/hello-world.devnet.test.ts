@@ -3,6 +3,11 @@ import scripts from "../deployment/scripts.json";
 import systemScripts from "../deployment/system-scripts.json";
 import { buildClient, buildSigner } from "./helper";
 
+// Polyfill for BigInt JSON serialization (Jest worker issue)
+(BigInt.prototype as any).toJSON = function () {
+  return this.toString();
+};
+
 describe("hello-world contract", () => {
   let client: ccc.Client;
   let signer: ccc.SignerCkbPrivateKey;
