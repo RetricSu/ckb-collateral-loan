@@ -1,0 +1,6 @@
+{
+  "version": "1.0.0",
+  "organization": "ckb-script-app",
+  "date": "January 2026",
+  "abstract": "Common patterns for writing CKB smart contracts using ckb-js-vm. Covers contract structure, cell validation, and token implementation patterns."
+}

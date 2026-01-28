@@ -1,0 +1,6 @@
+{
+  "version": "1.0.0",
+  "organization": "ckb-script-app",
+  "date": "January 2026",
+  "abstract": "Frontend integration patterns for CKB blockchain using CCC (Common Chain Connector). Covers network configuration, wallet connection, transaction composition, and RPC interactions."
+}

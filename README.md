@@ -1,137 +1,170 @@
 # ckb-script-app
 
-A JavaScript project for developing smart contracts on the CKB blockchain.
+> 🚀 The ultimate TypeScript template for building CKB app from smart contracts to user interface. Powered by [offckb](https://github.com/ckb-devrel/offckb), [ckb-js-vm](https://github.com/nervosnetwork/ckb-js-vm) and [CCC](https://github.com/ckb-devrel/ccc).
 
-## Overview
+[![CKB](https://img.shields.io/badge/CKB-Nervos-brightgreen)](https://www.nervos.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-blue)](https://www.typescriptlang.org/)
+[![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
-This project uses the CKB JavaScript VM (ckb-js-vm) to write smart contracts in typescript. The contracts are compiled to bytecode and can be deployed to the CKB blockchain.
+## What is this?
 
-## Project Structure
+An all-in-one boilerplate for developing smart contracts app on the **CKB blockchain** using **TypeScript**. Write, test, deploy and interact with contracts using familiar JavaScript tooling.
+
+### Why ckb-js-vm?
+
+CKB is unique - it allows smart contracts in **any language** that compiles to RISC-V. The `ckb-js-vm` is a JavaScript runtime (based on [QuickJS](https://github.com/quickjs-ng/quickjs)) compiled to RISC-V, enabling you to write contracts in TypeScript instead of low-level languages.
+
+## ✨ Features
+
+- 📝 **TypeScript Support** - Full type checking and IDE support
+- 🧪 **Built-in Testing** - Full test flow from Jest + ckb-testtool for mock testing to CCC + offckb for local node and testnet testing
+- 🚀 **One-Command Deploy** - Deploy to devnet, testnet, or mainnet
+- 🔄 **Upgradable Contracts** - Type ID pattern support for contract updates
+- 🌐 **Next.js Frontend** - Ready-to-use dApp with CCC wallet integration
+- 🤖 **AI-Friendly** - Documentation optimized for LLM assistants
+
+## 🏁 Quick Start
+
+```bash
+# Clone the template
+git clone https://github.com/cryptape/ckb-script-app my-ckb-project
+cd my-ckb-project
+
+# Install dependencies
+pnpm install
+
+# Build contracts
+pnpm run build
+
+# Run tests
+pnpm test
+
+# Start frontend (optional)
+cd app && pnpm dev
+```
+
+## 📁 Project Structure
 
 ```
 ckb-script-app/
-├── contracts/           # Smart contract source code
+├── contracts/              # 📜 Smart contract source code
 │   └── hello-world/
 │       └── src/
-│           └── index.ts # Contract implementation
-├── tests/              # Contract tests
-│   └── hello-world.test.ts
-├── scripts/            # Build and utility scripts
-│   ├── build-all.js
-│   ├── build-contract.js
-│   └── add-contract.js
-├── dist/               # Compiled output (generated)
-│   ├── hello-world.js  # Bundled JavaScript
-│   └── hello-world.bc  # Compiled bytecode
-├── package.json
-├── tsconfig.json       # TypeScript configuration
-├── tsconfig.base.json  # Base TypeScript settings
-├── jest.config.cjs     # Jest testing configuration
-└── README.md
+│           └── index.ts    # Contract entry point
+├── tests/                  # 🧪 Contract tests
+│   ├── *.mock.test.ts      # Mock tests (no node required)
+│   └── *.devnet.test.ts    # Integration tests
+├── dist/                   # 📦 Compiled output
+│   └── *.bc                # Bytecode for CKB
+├── deployment/             # 🚀 Deployment artifacts
+│   └── scripts.json        # Deployed contract info
+├── app/                    # 🌐 Next.js frontend
+│   ├── components/         # React components
+│   └── utils/              # CKB utilities
+├── .skills/                # 🤖 AI skill patterns
+│   ├── ckb-contract-patterns/  # Contract patterns
+│   └── ckb-ccc-frontend/       # Frontend patterns
+├── scripts/                # 🔧 Build tooling
+├── CLAUDE.md               # 🤖 AI assistant guide
+├── AGENTS.md               # 🤖 AI assistant guide
 ```
 
-## Getting Started
+## 📜 Writing Contracts
 
-### Prerequisites
+### Basic Contract Template
 
-- Node.js (v20 or later)
-- pnpm package manager
+```typescript
+import * as bindings from '@ckb-js-std/bindings';
+import { log } from '@ckb-js-std/core';
 
-### Installation
+function main(): number {
+  log.setLevel(log.LogLevel.Debug);
+  
+  // Load current script info
+  const script = bindings.loadScript();
+  log.debug(`Script: ${JSON.stringify(script)}`);
+  
+  // Your validation logic here
+  // Return 0 for success, non-zero for failure
+  
+  return 0;
+}
 
-1. Install dependencies:
-   ```bash
-   pnpm install
-   ```
-
-### Building Contracts
-
-Build all contracts:
-```bash
-pnpm run build
+bindings.exit(main());
 ```
 
-Build a specific contract:
+### Create a New Contract
+
 ```bash
-pnpm run build:contract hello-world
+pnpm run add-contract my-token
 ```
 
-Build with debug version:
-```bash
-pnpm run build:debug
-```
-or for specific contract with debug enabled:
-```bash
-pnpm run build:contract:debug hello-world
-```
+This creates:
+- `contracts/my-token/src/index.ts` - Contract code
+- `tests/my-token.mock.test.ts` - Mock test file
 
-### Running Tests
+### Key APIs
 
-Run all tests:
-```bash
-pnpm test
-```
+| Function | Description |
+|----------|-------------|
+| `bindings.loadScript()` | Get current script info |
+| `bindings.loadCell(index, source)` | Load cell at index |
+| `bindings.loadCellData(index, source)` | Load cell data field |
+| `bindings.loadInput(index, source)` | Load transaction input |
+| `bindings.loadWitness(index, source)` | Load witness data |
+| `bindings.exit(code)` | Exit with return code |
 
-Run tests for a specific contract:
-```bash
-pnpm test -- hello-world
-```
+### Cell Sources
 
-### Adding New Contracts
-
-Create a new contract:
-```bash
-pnpm run add-contract my-new-contract
+```typescript
+bindings.SOURCE_INPUT          // Input cells
+bindings.SOURCE_OUTPUT         // Output cells
+bindings.SOURCE_GROUP_INPUT    // Same-script input cells
+bindings.SOURCE_GROUP_OUTPUT   // Same-script output cells
 ```
 
-This will:
-- Create a new contract directory under `contracts/`
-- Generate a basic contract template
-- Create a corresponding test file
+## 🧪 Testing
 
-## Development
+### Mock Tests (Recommended)
 
-### Contract Development
+Test without running a CKB node:
 
-1. Edit your contract in `contracts/<contract-name>/src/index.ts`
-2. Build the contract: `pnpm run build:contract <contract-name>`
-3. Run tests: `pnpm test -- <contract-name>`
+```typescript
+import { Resource, Verifier } from 'ckb-testtool';
 
-### Build Output
-
-All contracts are built to the global `dist/` directory:
-- `dist/{contract-name}.js` - Bundled JavaScript code
-- `dist/{contract-name}.bc` - Compiled bytecode for CKB execution
-
-### Testing
-
-Tests use the `ckb-testtool` framework to simulate CKB blockchain execution. Each test:
-1. Sets up a mock CKB environment
-2. Deploys the contract bytecode
-3. Executes transactions
-4. Verifies results
-
-## Available Scripts
-
-- `build` - Build all contracts
-- `build:contract <name>` - Build a specific contract
-- `build:debug` - Build all contracts with debug version
-- `build:contract:debug <name>` - Build a specific contract with debug version
-- `test` - Run all tests
-- `add-contract <name>` - Add a new contract
-- `deploy` - Deploy contracts to CKB network
-- `deploy:debug` - Deploy contracts with debug version to CKB network
-- `clean` - Remove all build outputs
-- `format` - Format code with Prettier
-
-## Deployment
-
-Deploy your contracts to CKB networks using the built-in deploy script:
-
-### Basic Usage
+describe('my-contract', () => {
+  test('should validate correctly', async () => {
+    const resource = Resource.default();
+    const tx = Transaction.default();
+    
+    // Setup transaction cells...
+    
+    const verifier = Verifier.from(resource, tx);
+    await verifier.verifySuccess(true);
+  });
+});
+```
 
 ```bash
-# Deploy to devnet (default)
+pnpm test                    # Run all tests
+pnpm test -- my-contract     # Run specific contract tests
+```
+
+### Devnet Tests
+
+For integration testing with a real node:
+
+```bash
+offckb node                  # Start local devnet
+pnpm test -- devnet          # Run devnet tests
+```
+
+## 🚀 Deployment
+
+### Deploy Commands
+
+```bash
+# Deploy to local devnet (default)
 pnpm run deploy
 
 # Deploy to testnet
@@ -139,56 +172,121 @@ pnpm run deploy -- --network testnet
 
 # Deploy to mainnet
 pnpm run deploy -- --network mainnet
-```
 
-Note that you can change the `run deploy` to `run deploy:debug` to deploy the debug version of your smart contracts.
-
-### Advanced Options
-
-```bash
-# Deploy with upgradable type ID
+# Deploy with upgradable Type ID
 pnpm run deploy -- --network testnet --type-id
 
-# Deploy with custom private key
+# Deploy with custom key
 pnpm run deploy -- --network testnet --privkey 0x...
-
-# Combine multiple options
-pnpm run deploy -- --network testnet --type-id --privkey 0x...
 ```
 
-### Available Options
+### Deployment Output
 
-- `--network <network>` - Target network: `devnet`, `testnet`, or `mainnet` (default: `devnet`)
-- `--privkey <privkey>` - Private key for deployment (default: uses offckb's deployer account)
-- `--type-id` - Enable upgradable type ID for contract updates
+After deployment, `deployment/scripts.json` contains your contract info:
 
-### Deployment Artifacts
+```json
+{
+  "devnet": {
+    "hello-world.bc": {
+      "codeHash": "0x...",
+      "hashType": "type",
+      "cellDeps": [...]
+    }
+  }
+}
+```
 
-After successful deployment, artifacts are saved to the `deployment/` directory:
-- `deployment/scripts.json` - Contract script information
-- `deployment/<network>/<contract>/deployment.toml` - Deployment configuration
-- `deployment/<network>/<contract>/migrations/` - Migration history
+## 🌐 Frontend Integration
 
-## Dependencies
+The `app/` directory contains a Next.js app with CCC wallet integration.
 
-### Core Dependencies
-- `@ckb-js-std/bindings` - CKB JavaScript VM bindings
-- `@ckb-js-std/core` - Core CKB JavaScript utilities
+### Using Deployed Contracts
 
-### Development Dependencies
-- `ckb-testtool` - Testing framework for CKB contracts
-- `esbuild` - Fast JavaScript bundler
-- `jest` - JavaScript testing framework
-- `typescript` - TypeScript compiler
-- `ts-jest` - TypeScript support for Jest
-- `prettier` - Code formatter
+```typescript
+import scripts from "@/deployment/scripts.json";
+import systemScripts from "@/deployment/system-scripts.json";
 
-## Resources
+// Build script for ckb-js-vm contract
+const myScript = {
+  codeHash: systemScripts.devnet["ckb_js_vm"].script.codeHash,
+  hashType: systemScripts.devnet["ckb_js_vm"].script.hashType,
+  args: buildScriptArgs(scripts.devnet["hello-world.bc"]),
+};
+```
 
-- [CKB JavaScript VM Documentation](https://github.com/nervosnetwork/ckb-js-vm)
-- [CKB Developer Documentation](https://docs.nervos.org/docs/script/js/js-quick-start)
-- [The Little Book of ckb-js-vm ](https://nervosnetwork.github.io/ckb-js-vm/)
+### Start Frontend
 
-## License
+```bash
+cd app
+pnpm install
+pnpm dev
+```
+
+Open [http://localhost:3000](http://localhost:3000)
+
+## 📋 Available Scripts
+
+| Script | Description |
+|--------|-------------|
+| `pnpm run build` | Build all contracts |
+| `pnpm run build:contract <name>` | Build specific contract |
+| `pnpm run build:debug` | Build with debug symbols |
+| `pnpm test` | Run all tests |
+| `pnpm run add-contract <name>` | Create new contract |
+| `pnpm run deploy` | Deploy contracts |
+| `pnpm run clean` | Remove build outputs |
+| `pnpm run format` | Format code with Prettier |
+
+## 🤖 AI Assistant Support
+
+This template includes documentation for AI coding assistants:
+
+| File | Purpose |
+|------|--------|
+| `CLAUDE.md` | Guide for Claude, ChatGPT, and general LLMs |
+| `AGENTS.md` | Quick reference for OpenAI agents |
+| `.skills/` | Structured patterns ([Agent Skills](https://github.com/vercel-labs/agent-skills) format) |
+
+### AI Skills
+
+The `.skills/` folder contains detailed patterns:
+
+| Skill | Description |
+|-------|-------------|
+| `ckb-contract-patterns` | Smart contract patterns for ckb-js-vm |
+| `ckb-ccc-frontend` | Frontend patterns with CCC wallet integration |
+
+When using AI assistants, share the repo URL and they'll understand the project structure.
+
+## 📚 CKB Concepts
+
+| Concept | Description |
+|---------|-------------|
+| **Cell** | Data unit on CKB (like enhanced UTXO) |
+| **Lock Script** | Defines who can spend a cell |
+| **Type Script** | Defines cell creation/destruction rules |
+| **Capacity** | CKB tokens; also determines storage size |
+| **Cell Dep** | Reference to code/data cells in transaction |
+| **Witness** | Signature and proof data |
+
+## 🔗 Resources
+
+- [The Little Book of ckb-js-vm](https://nervosnetwork.github.io/ckb-js-vm/) - Comprehensive guide
+- [CKB JS Quick Start](https://docs.nervos.org/docs/script/js/js-quick-start) - Official docs
+- [CCC Documentation](https://docs.ckbccc.com/) - Wallet connector
+- [CKB RFCs](https://github.com/nervosnetwork/rfcs) - Protocol specs
+- [ckb-js-vm GitHub](https://github.com/nervosnetwork/ckb-js-vm) - VM source
+
+## 🛠️ Prerequisites
+
+- **Node.js** v20 or later
+- **pnpm** package manager
+- **offckb** (optional, for local devnet): `npm install -g @offckb/cli`
+
+## 📄 License
 
 MIT
+
+---
+
+Built with ❤️ for the CKB ecosystem

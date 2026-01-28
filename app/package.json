@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "sync": "cp -r ../deployment ./deployment",
+    "sync": "cp -r ../deployment ./",
     "build": "next build",
     "start": "next start",
     "lint": "next lint"

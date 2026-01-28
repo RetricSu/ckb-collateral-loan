@@ -10,7 +10,7 @@ import React from "react";
 export function LayoutProvider({ children }: { children: React.ReactNode }) {
     const defaultClient = React.useMemo(() => {
         return buildClient(getNetwork());
-    }, []);
+    }, [getNetwork()]);
 
     return (
         <ccc.Provider
@@ -31,16 +31,8 @@ export function LayoutProvider({ children }: { children: React.ReactNode }) {
             defaultClient={defaultClient}
             clientOptions={[
                 {
-                    name: "CKB Devnet",
-                    client: buildClient("devnet"),
-                },
-                {
-                  name: "CKB Testnet",
-                  client: buildClient("testnet"),
-                },
-                {
-                  name: "CKB Mainnet",
-                  client: buildClient("mainnet"),
+                    name: "CKB " + getNetwork(),
+                    client: buildClient(getNetwork()),
                 },
             ]}
         >
