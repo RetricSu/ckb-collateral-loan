@@ -1,0 +1,12 @@
+{
+  "cell_recipes": [
+    {
+      "name": "loan-offer.bc",
+      "tx_hash": "0xa1654f0713471767b6699da2548f2d2c95e98b40f5ae0aa225d4f7a3fcbf9ffa",
+      "index": 0,
+      "occupied_capacity": 3347000000000,
+      "data_hash": "0x1881d509720e63a4bd67d2d088ad952f7124af363927cb804c461d045b930cca"
+    }
+  ],
+  "dep_group_recipes": []
+}

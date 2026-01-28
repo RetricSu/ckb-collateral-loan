@@ -1,13 +1,13 @@
 {
   "devnet": {
     "collateral-loan.bc": {
-      "codeHash": "0x34e741652a92f04a1a3642bef10c7283d9c2f1ff873bd71fe012e267b962ff09",
+      "codeHash": "0x104f160612e0980f18e24601129a613f152b5bdaf0a87ae283fc8619fdf2885c",
       "hashType": "data2",
       "cellDeps": [
         {
           "cellDep": {
             "outPoint": {
-              "txHash": "0xc3be67f4a084e9d16dc5852fe05f0d83e452a02d82e60bfd457f502fcdb9995c",
+              "txHash": "0x55a426ef855c57ae8655af5ea0c70bc121b510c430dc636bc8fab269154e271d",
               "index": 0
             },
             "depType": "code"
@@ -22,7 +22,22 @@
         {
           "cellDep": {
             "outPoint": {
-              "txHash": "0x7ef55853aaab703cb067d843e7a8462aa4b757959323e22348d4a6e736e3a562",
+              "txHash": "0x374621ce5da0ced553c2df6703a8f1ac9099d90d62b9e19c166680c42ef6f279",
+              "index": 0
+            },
+            "depType": "code"
+          }
+        }
+      ]
+    },
+    "loan-offer.bc": {
+      "codeHash": "0x1881d509720e63a4bd67d2d088ad952f7124af363927cb804c461d045b930cca",
+      "hashType": "data2",
+      "cellDeps": [
+        {
+          "cellDep": {
+            "outPoint": {
+              "txHash": "0xa1654f0713471767b6699da2548f2d2c95e98b40f5ae0aa225d4f7a3fcbf9ffa",
               "index": 0
             },
             "depType": "code"

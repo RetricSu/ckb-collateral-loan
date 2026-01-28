@@ -1,0 +1,12 @@
+{
+  "cell_recipes": [
+    {
+      "name": "collateral-loan.bc",
+      "tx_hash": "0x55a426ef855c57ae8655af5ea0c70bc121b510c430dc636bc8fab269154e271d",
+      "index": 0,
+      "occupied_capacity": 3196600000000,
+      "data_hash": "0x104f160612e0980f18e24601129a613f152b5bdaf0a87ae283fc8619fdf2885c"
+    }
+  ],
+  "dep_group_recipes": []
+}
