@@ -1,6 +1,10 @@
 /**
  * Collateral Loan Contract interaction class
  * Handles creating, repaying, and liquidating collateral loans
+ *
+ * New atomic repayment design:
+ * - Repay: Borrower sends UDT to lender AND gets CKB back in one atomic transaction
+ * - Liquidate: Lender claims CKB collateral after deadline
  */
 
 import { NetworkType } from "./env";
@@ -12,19 +16,18 @@ import {
   hashTypeToBytes,
   Hex,
   hexFrom,
-  WitnessArgs,
 } from "@ckb-ccc/connector-react";
 import { buildClient } from "./ckbClient";
 import {
   LoanIdCodec,
   LoanIdLike,
-  UnlockProofCodec,
-  hashPreimage,
+  encodeUdtAmount,
 } from "./loanTypes";
 
 export class CollateralLoanContract {
   contractScript: (typeof scripts.devnet)["collateral-loan.bc"];
   ckbJsVmScript: Omit<(typeof systemScripts.devnet)["ckb_js_vm"], "file">;
+  xudtScript: (typeof systemScripts.devnet)["xudt"]["script"];
 
   client: ccc.Client;
   network: NetworkType;
@@ -40,6 +43,10 @@ export class CollateralLoanContract {
       network === "devnet"
         ? scripts.devnet["collateral-loan.bc"]
         : scripts.testnet["collateral-loan.bc"];
+    this.xudtScript =
+      network === "devnet"
+        ? systemScripts.devnet["xudt"].script
+        : systemScripts.testnet["xudt"].script;
     this.client = buildClient(network);
   }
 
@@ -68,6 +75,17 @@ export class CollateralLoanContract {
   }
 
   /**
+   * Build UDT type script
+   */
+  buildUdtTypeScript(tokenId: string): ccc.Script {
+    return ccc.Script.from({
+      codeHash: this.xudtScript.codeHash as Hex,
+      hashType: this.xudtScript.hashType as HashType,
+      args: tokenId as Hex,
+    });
+  }
+
+  /**
    * Get cell deps for the loan contract
    */
   getCellDeps(): ccc.CellDepLike[] {
@@ -78,17 +96,30 @@ export class CollateralLoanContract {
   }
 
   /**
+   * Get cell deps for UDT
+   */
+  getUdtCellDeps(): ccc.CellDepLike[] {
+    const udtScript =
+      this.network === "devnet"
+        ? systemScripts.devnet["xudt"]
+        : systemScripts.testnet["xudt"];
+    return udtScript.script.cellDeps.map((c: any) => c.cellDep);
+  }
+
+  /**
    * Create a new collateral loan
    * @param signer - The signer (borrower)
    * @param lenderLockHash - First 20 bytes of lender's lock hash
-   * @param preimage - The secret preimage (32 bytes hex)
+   * @param udtTokenId - The UDT token ID (type script args)
+   * @param udtAmount - Amount of UDT to repay
    * @param deadline - Block number deadline (since value)
    * @param collateralAmount - Amount of CKB to lock as collateral
    */
   async createLoan(
     signer: ccc.Signer,
     lenderLockHash: string,
-    preimage: string,
+    udtTokenId: string,
+    udtAmount: bigint,
     deadline: bigint,
     collateralAmount: bigint
   ): Promise<string> {
@@ -96,14 +127,16 @@ export class CollateralLoanContract {
     const borrowerLock = (await signer.getRecommendedAddressObj()).script;
     const borrowerLockHash = ccc.hashCkb(borrowerLock.toBytes()).slice(2, 42);
 
-    // Hash the preimage
-    const preimageHash = hashPreimage(preimage);
+    // Get UDT type script hash
+    const udtTypeScript = this.buildUdtTypeScript(udtTokenId);
+    const udtTypeHash = ccc.hashCkb(udtTypeScript.toBytes()).slice(2); // full 32 bytes, no 0x
 
     // Build loan parameters
     const loanId: LoanIdLike = {
       borrower: borrowerLockHash,
       lender: lenderLockHash,
-      hash: preimageHash,
+      udtTypeHash: udtTypeHash,
+      udtAmount: udtAmount,
       since: deadline,
     };
 
@@ -129,46 +162,120 @@ export class CollateralLoanContract {
   }
 
   /**
-   * Repay a loan by providing the preimage
+   * Repay a loan atomically - send UDT to lender and get CKB back
    * @param signer - The signer (borrower)
    * @param loanOutPoint - The outpoint of the loan cell
-   * @param preimage - The secret preimage
    * @param loanId - The loan parameters
    */
   async repayLoan(
     signer: ccc.Signer,
     loanOutPoint: ccc.OutPointLike,
-    preimage: string,
     loanId: LoanIdLike
   ): Promise<string> {
     // Get borrower's lock script
     const borrowerLock = (await signer.getRecommendedAddressObj()).script;
 
-    // Build unlock proof witness
-    const unlockProof = { preimage };
-    const witnessArgs = new WitnessArgs(
-      hexFrom(UnlockProofCodec.encode(unlockProof))
-    );
+    // Build lender's lock script
+    const lenderLock = ccc.Script.from({
+      codeHash: systemScripts.devnet["secp256k1_blake160_sighash_all"].script.codeHash as Hex,
+      hashType: systemScripts.devnet["secp256k1_blake160_sighash_all"].script.hashType as HashType,
+      args: ("0x" + loanId.lender) as Hex,
+    });
 
-    const loanLockScript = this.buildLoanScript(loanId);
+    // Build UDT type script from the stored hash
+    // We need to find the UDT type script that matches the hash
+    // For now, we'll require the caller to provide the token ID
+    const udtTypeScript = ccc.Script.from({
+      codeHash: this.xudtScript.codeHash as Hex,
+      hashType: this.xudtScript.hashType as HashType,
+      args: "0x" as Hex, // Will be set by finding matching cells
+    });
 
-    // Get the loan cell capacity
+    // Get the loan cell
     const loanCell = await this.client.getCell(loanOutPoint);
     if (!loanCell) {
       throw new Error("Loan cell not found");
     }
 
+    // Find borrower's UDT cells
+    const udtCells: ccc.Cell[] = [];
+    let collectedUdt = 0n;
+
+    for await (const cell of signer.client.findCells({
+      script: borrowerLock,
+      scriptType: "lock",
+      scriptSearchMode: "exact",
+    })) {
+      if (cell.cellOutput.type) {
+        const typeHash = ccc.hashCkb(cell.cellOutput.type.toBytes()).slice(2);
+        if (typeHash === loanId.udtTypeHash) {
+          udtCells.push(cell);
+          // Read UDT amount from cell data
+          if (cell.outputData && cell.outputData.length >= 34) {
+            const dataBytes = new Uint8Array(
+              cell.outputData.match(/.{1,2}/g)!.slice(1).map((b: string) => parseInt(b, 16))
+            );
+            let amount = 0n;
+            for (let i = 0; i < 16 && i < dataBytes.length; i++) {
+              amount |= BigInt(dataBytes[i]) << BigInt(i * 8);
+            }
+            collectedUdt += amount;
+          }
+          if (collectedUdt >= loanId.udtAmount) break;
+        }
+      }
+    }
+
+    if (collectedUdt < loanId.udtAmount) {
+      throw new Error(`Insufficient UDT balance. Have: ${collectedUdt}, need: ${loanId.udtAmount}`);
+    }
+
+    // Get the actual UDT type script from the first UDT cell
+    if (udtCells.length === 0) {
+      throw new Error("No UDT cells found");
+    }
+    const actualUdtTypeScript = udtCells[0].cellOutput.type!;
+
+    // Build the atomic repayment transaction
+    const inputs: ccc.CellInputLike[] = [
+      { previousOutput: loanOutPoint }, // Collateral cell
+      ...udtCells.map(cell => ({ previousOutput: cell.outPoint })), // UDT cells
+    ];
+
+    const outputs: ccc.CellOutputLike[] = [
+      {
+        lock: borrowerLock, // CKB goes back to borrower
+        capacity: loanCell.cellOutput.capacity,
+      },
+      {
+        lock: lenderLock, // UDT goes to lender
+        type: actualUdtTypeScript,
+        capacity: BigInt(144) * BigInt(1e8), // Minimum capacity for UDT cell
+      },
+    ];
+
+    const outputsData: Hex[] = [
+      "0x", // CKB cell has no data
+      hexFrom(encodeUdtAmount(loanId.udtAmount)), // UDT amount
+    ];
+
+    // Add change UDT output if there's remaining
+    const change = collectedUdt - loanId.udtAmount;
+    if (change > 0n) {
+      outputs.push({
+        lock: borrowerLock,
+        type: actualUdtTypeScript,
+        capacity: BigInt(144) * BigInt(1e8),
+      });
+      outputsData.push(hexFrom(encodeUdtAmount(change)));
+    }
+
     const tx = ccc.Transaction.from({
-      inputs: [{ previousOutput: loanOutPoint }],
-      outputs: [
-        {
-          lock: borrowerLock,
-          capacity: loanCell.cellOutput.capacity,
-        },
-      ],
-      outputsData: ["0x"],
-      witnesses: [hexFrom(witnessArgs.toBytes())],
-      cellDeps: this.getCellDeps(),
+      inputs,
+      outputs,
+      outputsData,
+      witnesses: inputs.map(() => "0x" as Hex),
+      cellDeps: [...this.getCellDeps(), ...this.getUdtCellDeps()],
     });
 
     // Add signer's cell deps

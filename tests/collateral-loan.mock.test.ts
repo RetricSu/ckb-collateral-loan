@@ -2,9 +2,7 @@ import {
   hexFrom,
   Transaction,
   hashTypeToBytes,
-  WitnessArgs,
-  bytesFrom,
-  hashCkb,
+  Script,
 } from "@ckb-ccc/core";
 import { readFileSync } from "fs";
 import {
@@ -13,25 +11,14 @@ import {
   DEFAULT_SCRIPT_ALWAYS_SUCCESS,
   DEFAULT_SCRIPT_CKB_JS_VM,
 } from "ckb-testtool";
-import { LoanIdCodec, UnlockProofCodec } from "./core/loan-type";
+import { LoanIdCodec, encodeUdtAmount } from "./core/loan-type";
 
-/**
- * Helper to compute hash of preimage (first 20 bytes of blake2b)
- */
-function hashPreimage(preimage: string): string {
-  const hash = hashCkb(bytesFrom(preimage));
-  // Return first 20 bytes (40 hex chars) without 0x prefix
-  return hash.slice(2, 42);
-}
+describe("collateral-loan contract (atomic repayment)", () => {
+  // Test UDT parameters
+  const UDT_AMOUNT = 1000000n; // 1 million UDT units
 
-describe("collateral-loan contract", () => {
-  // Test preimage and its hash
-  const PREIMAGE =
-    "0x1234567890123456789012345678901234567890123456789012345678901234";
-  const PREIMAGE_HASH = hashPreimage(PREIMAGE);
-
-  describe("Repay Path", () => {
-    test("Repay Valid - borrower provides correct preimage", async () => {
+  describe("Repay Path - Atomic UDT Repayment", () => {
+    test("Repay Valid - borrower sends UDT to lender and gets CKB back", async () => {
       const resource = Resource.default();
       const tx = Transaction.default();
 
@@ -52,16 +39,34 @@ describe("collateral-loan contract", () => {
         false
       );
 
-      // Borrower's lock (where collateral should go after repay)
-      const borrowerLock = alwaysSuccessScript;
-      const borrowerLockHash = borrowerLock.hash().slice(2, 42); // first 20 bytes, no 0x
+      // Borrower's lock (where CKB collateral should go after repay)
+      const borrowerLock = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x01", // Different args to distinguish
+      });
+      const borrowerLockHash = borrowerLock.hash().slice(2, 42);
+
+      // Lender's lock (where UDT should go)
+      const lenderLock = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x02",
+      });
+      const lenderLockHash = lenderLock.hash().slice(2, 42);
+
+      // UDT type script (using always_success as mock UDT)
+      const udtTypeScript = Script.from({
+        ...alwaysSuccessScript,
+        args: "0xUDT",
+      });
+      const udtTypeHash = udtTypeScript.hash().slice(2); // full 32 bytes, no 0x
 
       // Loan parameters
       const loanId = {
         borrower: borrowerLockHash,
-        lender: "1234567890123456789012345678901234567890", // dummy lender
-        hash: PREIMAGE_HASH,
-        since: 1000000n, // deadline block number
+        lender: lenderLockHash,
+        udtTypeHash: udtTypeHash,
+        udtAmount: UDT_AMOUNT,
+        since: 1000000n,
       };
 
       // Build main script args
@@ -73,29 +78,32 @@ describe("collateral-loan contract", () => {
           hexFrom(loanIdEncoded).slice(2)
       );
 
-      // Witness with preimage (repay path)
-      const unlockProof = { preimage: PREIMAGE };
-      const witnessArgs = new WitnessArgs(
-        hexFrom(UnlockProofCodec.encode(unlockProof))
-      );
+      // Input 0: collateral cell locked by our contract
+      const collateralCell = resource.mockCell(mainScript);
+      tx.inputs.push(Resource.createCellInput(collateralCell));
 
-      // Input: collateral cell locked by our contract
-      const inputCell = resource.mockCell(mainScript);
-      tx.inputs.push(Resource.createCellInput(inputCell));
+      // Input 1: borrower's UDT cell (to pay the lender)
+      const borrowerUdtCell = resource.mockCell(borrowerLock, udtTypeScript);
+      tx.inputs.push(Resource.createCellInput(borrowerUdtCell));
 
-      // Output: goes to borrower (required for repay validation)
+      // Output 0: CKB goes back to borrower
       tx.outputs.push(Resource.createCellOutput(borrowerLock));
       tx.outputsData.push(hexFrom("0x"));
 
-      // Witness
-      tx.witnesses.push(hexFrom(witnessArgs.toBytes()));
+      // Output 1: UDT goes to lender (the repayment)
+      tx.outputs.push(Resource.createCellOutput(lenderLock, udtTypeScript));
+      tx.outputsData.push(hexFrom(encodeUdtAmount(UDT_AMOUNT)));
+
+      // Empty witnesses
+      tx.witnesses.push(hexFrom("0x"));
+      tx.witnesses.push(hexFrom("0x"));
 
       const verifier = Verifier.from(resource, tx);
       verifier.setWasmDebuggerEnabled(true);
       await verifier.verifySuccess(true);
     });
 
-    test("Repay Invalid - wrong preimage", async () => {
+    test("Repay Invalid - insufficient UDT amount", async () => {
       const resource = Resource.default();
       const tx = Transaction.default();
 
@@ -115,13 +123,29 @@ describe("collateral-loan contract", () => {
         false
       );
 
-      const borrowerLock = alwaysSuccessScript;
+      const borrowerLock = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x01",
+      });
       const borrowerLockHash = borrowerLock.hash().slice(2, 42);
+
+      const lenderLock = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x02",
+      });
+      const lenderLockHash = lenderLock.hash().slice(2, 42);
+
+      const udtTypeScript = Script.from({
+        ...alwaysSuccessScript,
+        args: "0xUDT",
+      });
+      const udtTypeHash = udtTypeScript.hash().slice(2);
 
       const loanId = {
         borrower: borrowerLockHash,
-        lender: "1234567890123456789012345678901234567890",
-        hash: PREIMAGE_HASH,
+        lender: lenderLockHash,
+        udtTypeHash: udtTypeHash,
+        udtAmount: UDT_AMOUNT,
         since: 1000000n,
       };
 
@@ -133,29 +157,30 @@ describe("collateral-loan contract", () => {
           hexFrom(loanIdEncoded).slice(2)
       );
 
-      // Wrong preimage
-      const wrongPreimage =
-        "0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
-      const unlockProof = { preimage: wrongPreimage };
-      const witnessArgs = new WitnessArgs(
-        hexFrom(UnlockProofCodec.encode(unlockProof))
-      );
+      const collateralCell = resource.mockCell(mainScript);
+      tx.inputs.push(Resource.createCellInput(collateralCell));
 
-      const inputCell = resource.mockCell(mainScript);
-      tx.inputs.push(Resource.createCellInput(inputCell));
+      const borrowerUdtCell = resource.mockCell(borrowerLock, udtTypeScript);
+      tx.inputs.push(Resource.createCellInput(borrowerUdtCell));
 
+      // Output 0: CKB goes back to borrower
       tx.outputs.push(Resource.createCellOutput(borrowerLock));
       tx.outputsData.push(hexFrom("0x"));
 
-      tx.witnesses.push(hexFrom(witnessArgs.toBytes()));
+      // Output 1: UDT to lender but INSUFFICIENT amount
+      tx.outputs.push(Resource.createCellOutput(lenderLock, udtTypeScript));
+      tx.outputsData.push(hexFrom(encodeUdtAmount(UDT_AMOUNT - 1n))); // 1 less than required
+
+      tx.witnesses.push(hexFrom("0x"));
+      tx.witnesses.push(hexFrom("0x"));
 
       const verifier = Verifier.from(resource, tx);
       verifier.setWasmDebuggerEnabled(true);
-      // Should fail with error code 100 (ERR_INVALID_PREIMAGE)
-      await verifier.verifyFailure(100, true);
+      // Should fail with error code 101 (ERR_UDT_AMOUNT_INSUFFICIENT)
+      await verifier.verifyFailure(101, true);
     });
 
-    test("Repay Invalid - output not to borrower", async () => {
+    test("Repay Invalid - UDT not sent to lender", async () => {
       const resource = Resource.default();
       const tx = Transaction.default();
 
@@ -175,13 +200,35 @@ describe("collateral-loan contract", () => {
         false
       );
 
-      const borrowerLock = alwaysSuccessScript;
+      const borrowerLock = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x01",
+      });
       const borrowerLockHash = borrowerLock.hash().slice(2, 42);
+
+      const lenderLock = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x02",
+      });
+      const lenderLockHash = lenderLock.hash().slice(2, 42);
+
+      // Wrong recipient
+      const wrongRecipient = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x03",
+      });
+
+      const udtTypeScript = Script.from({
+        ...alwaysSuccessScript,
+        args: "0xUDT",
+      });
+      const udtTypeHash = udtTypeScript.hash().slice(2);
 
       const loanId = {
         borrower: borrowerLockHash,
-        lender: "1234567890123456789012345678901234567890",
-        hash: PREIMAGE_HASH,
+        lender: lenderLockHash,
+        udtTypeHash: udtTypeHash,
+        udtAmount: UDT_AMOUNT,
         since: 1000000n,
       };
 
@@ -193,25 +240,104 @@ describe("collateral-loan contract", () => {
           hexFrom(loanIdEncoded).slice(2)
       );
 
-      // Correct preimage
-      const unlockProof = { preimage: PREIMAGE };
-      const witnessArgs = new WitnessArgs(
-        hexFrom(UnlockProofCodec.encode(unlockProof))
-      );
+      const collateralCell = resource.mockCell(mainScript);
+      tx.inputs.push(Resource.createCellInput(collateralCell));
 
-      const inputCell = resource.mockCell(mainScript);
-      tx.inputs.push(Resource.createCellInput(inputCell));
+      const borrowerUdtCell = resource.mockCell(borrowerLock, udtTypeScript);
+      tx.inputs.push(Resource.createCellInput(borrowerUdtCell));
 
-      // Output goes to wrong address (mainScript instead of borrowerLock)
-      tx.outputs.push(Resource.createCellOutput(mainScript));
+      // Output 0: CKB goes back to borrower
+      tx.outputs.push(Resource.createCellOutput(borrowerLock));
       tx.outputsData.push(hexFrom("0x"));
 
-      tx.witnesses.push(hexFrom(witnessArgs.toBytes()));
+      // Output 1: UDT goes to WRONG recipient (not lender)
+      tx.outputs.push(Resource.createCellOutput(wrongRecipient, udtTypeScript));
+      tx.outputsData.push(hexFrom(encodeUdtAmount(UDT_AMOUNT)));
+
+      tx.witnesses.push(hexFrom("0x"));
+      tx.witnesses.push(hexFrom("0x"));
 
       const verifier = Verifier.from(resource, tx);
       verifier.setWasmDebuggerEnabled(true);
-      // Should fail with error code 101 (ERR_OUTPUT_NOT_TO_BORROWER)
-      await verifier.verifyFailure(101, true);
+      // Should fail with error code 110 (goes to liquidate path since no UDT to lender)
+      await verifier.verifyFailure(110, true);
+    });
+
+    test("Repay Invalid - CKB not sent to borrower", async () => {
+      const resource = Resource.default();
+      const tx = Transaction.default();
+
+      const mainScript = resource.deployCell(
+        hexFrom(readFileSync(DEFAULT_SCRIPT_CKB_JS_VM)),
+        tx,
+        false
+      );
+      const alwaysSuccessScript = resource.deployCell(
+        hexFrom(readFileSync(DEFAULT_SCRIPT_ALWAYS_SUCCESS)),
+        tx,
+        false
+      );
+      const contractScript = resource.deployCell(
+        hexFrom(readFileSync("dist/collateral-loan.bc")),
+        tx,
+        false
+      );
+
+      const borrowerLock = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x01",
+      });
+      const borrowerLockHash = borrowerLock.hash().slice(2, 42);
+
+      const lenderLock = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x02",
+      });
+      const lenderLockHash = lenderLock.hash().slice(2, 42);
+
+      const udtTypeScript = Script.from({
+        ...alwaysSuccessScript,
+        args: "0xUDT",
+      });
+      const udtTypeHash = udtTypeScript.hash().slice(2);
+
+      const loanId = {
+        borrower: borrowerLockHash,
+        lender: lenderLockHash,
+        udtTypeHash: udtTypeHash,
+        udtAmount: UDT_AMOUNT,
+        since: 1000000n,
+      };
+
+      const loanIdEncoded = LoanIdCodec.encode(loanId);
+      mainScript.args = hexFrom(
+        "0x0000" +
+          contractScript.codeHash.slice(2) +
+          hexFrom(hashTypeToBytes(contractScript.hashType)).slice(2) +
+          hexFrom(loanIdEncoded).slice(2)
+      );
+
+      const collateralCell = resource.mockCell(mainScript);
+      tx.inputs.push(Resource.createCellInput(collateralCell));
+
+      const borrowerUdtCell = resource.mockCell(borrowerLock, udtTypeScript);
+      tx.inputs.push(Resource.createCellInput(borrowerUdtCell));
+
+      // Output 0: CKB goes to WRONG address (lender instead of borrower)
+      tx.outputs.push(Resource.createCellOutput(lenderLock));
+      tx.outputsData.push(hexFrom("0x"));
+
+      // Output 1: UDT goes to lender (correct)
+      tx.outputs.push(Resource.createCellOutput(lenderLock, udtTypeScript));
+      tx.outputsData.push(hexFrom(encodeUdtAmount(UDT_AMOUNT)));
+
+      tx.witnesses.push(hexFrom("0x"));
+      tx.witnesses.push(hexFrom("0x"));
+
+      const verifier = Verifier.from(resource, tx);
+      verifier.setWasmDebuggerEnabled(true);
+      // Should fail with error code 103 (ERR_CKB_OUTPUT_NOT_TO_BORROWER)
+      await verifier.verifyFailure(103, true);
     });
   });
 
@@ -236,17 +362,19 @@ describe("collateral-loan contract", () => {
         false
       );
 
-      // Lender's lock
-      const lenderLock = alwaysSuccessScript;
+      const lenderLock = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x02",
+      });
       const lenderLockHash = lenderLock.hash().slice(2, 42);
 
-      // Deadline: block 1000
       const deadline = 1000n;
 
       const loanId = {
-        borrower: "1234567890123456789012345678901234567890", // dummy borrower
+        borrower: "1234567890123456789012345678901234567890",
         lender: lenderLockHash,
-        hash: PREIMAGE_HASH,
+        udtTypeHash: "0000000000000000000000000000000000000000000000000000000000000000",
+        udtAmount: UDT_AMOUNT,
         since: deadline,
       };
 
@@ -259,20 +387,20 @@ describe("collateral-loan contract", () => {
       );
 
       // Input 0: collateral cell with since >= deadline
-      const inputCell = resource.mockCell(mainScript);
-      const cellInput = Resource.createCellInput(inputCell);
-      cellInput.since = deadline; // Set since to meet deadline
+      const collateralCell = resource.mockCell(mainScript);
+      const cellInput = Resource.createCellInput(collateralCell);
+      cellInput.since = deadline;
       tx.inputs.push(cellInput);
 
       // Input 1: lender's cell (proves lender identity)
       const lenderCell = resource.mockCell(lenderLock);
       tx.inputs.push(Resource.createCellInput(lenderCell));
 
-      // Output: can go anywhere (lender claims)
+      // Output: lender claims collateral
       tx.outputs.push(Resource.createCellOutput(lenderLock));
       tx.outputsData.push(hexFrom("0x"));
 
-      // Empty witness (liquidate path)
+      tx.witnesses.push(hexFrom("0x"));
       tx.witnesses.push(hexFrom("0x"));
 
       const verifier = Verifier.from(resource, tx);
@@ -300,16 +428,19 @@ describe("collateral-loan contract", () => {
         false
       );
 
-      const lenderLock = alwaysSuccessScript;
+      const lenderLock = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x02",
+      });
       const lenderLockHash = lenderLock.hash().slice(2, 42);
 
-      // Deadline: block 1000
       const deadline = 1000n;
 
       const loanId = {
         borrower: "1234567890123456789012345678901234567890",
         lender: lenderLockHash,
-        hash: PREIMAGE_HASH,
+        udtTypeHash: "0000000000000000000000000000000000000000000000000000000000000000",
+        udtAmount: UDT_AMOUNT,
         since: deadline,
       };
 
@@ -322,8 +453,8 @@ describe("collateral-loan contract", () => {
       );
 
       // Input 0: collateral cell with since < deadline (too early!)
-      const inputCell = resource.mockCell(mainScript);
-      const cellInput = Resource.createCellInput(inputCell);
+      const collateralCell = resource.mockCell(mainScript);
+      const cellInput = Resource.createCellInput(collateralCell);
       cellInput.since = 500n; // Before deadline
       tx.inputs.push(cellInput);
 
@@ -334,6 +465,7 @@ describe("collateral-loan contract", () => {
       tx.outputs.push(Resource.createCellOutput(lenderLock));
       tx.outputsData.push(hexFrom("0x"));
 
+      tx.witnesses.push(hexFrom("0x"));
       tx.witnesses.push(hexFrom("0x"));
 
       const verifier = Verifier.from(resource, tx);
@@ -362,18 +494,20 @@ describe("collateral-loan contract", () => {
         false
       );
 
-      // Real lender (stored in args)
       const realLenderLockHash = "1234567890123456789012345678901234567890";
 
-      // Attacker trying to claim
-      const attackerLock = alwaysSuccessScript;
+      const attackerLock = Script.from({
+        ...alwaysSuccessScript,
+        args: "0x03",
+      });
 
       const deadline = 1000n;
 
       const loanId = {
         borrower: "abcdefabcdefabcdefabcdefabcdefabcdefabcd",
-        lender: realLenderLockHash, // Real lender
-        hash: PREIMAGE_HASH,
+        lender: realLenderLockHash,
+        udtTypeHash: "0000000000000000000000000000000000000000000000000000000000000000",
+        udtAmount: UDT_AMOUNT,
         since: deadline,
       };
 
@@ -385,9 +519,8 @@ describe("collateral-loan contract", () => {
           hexFrom(loanIdEncoded).slice(2)
       );
 
-      // Input 0: collateral cell
-      const inputCell = resource.mockCell(mainScript);
-      const cellInput = Resource.createCellInput(inputCell);
+      const collateralCell = resource.mockCell(mainScript);
+      const cellInput = Resource.createCellInput(collateralCell);
       cellInput.since = deadline;
       tx.inputs.push(cellInput);
 
@@ -398,6 +531,7 @@ describe("collateral-loan contract", () => {
       tx.outputs.push(Resource.createCellOutput(attackerLock));
       tx.outputsData.push(hexFrom("0x"));
 
+      tx.witnesses.push(hexFrom("0x"));
       tx.witnesses.push(hexFrom("0x"));
 
       const verifier = Verifier.from(resource, tx);
