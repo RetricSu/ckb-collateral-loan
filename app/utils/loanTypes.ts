@@ -87,6 +87,6 @@ export function encodeUdtAmount(amount: bigint): Uint8Array {
  */
 export function decodeUdtAmount(data: Hex | Uint8Array): bigint {
   const bytes = typeof data === "string" ? bytesFrom(data) : data;
-  if (bytes.length < 16) return 0n;
+  if (bytes.length < 16) return BigInt(0);
   return Uint128Codec.decode(bytes.slice(0, 16));
 }

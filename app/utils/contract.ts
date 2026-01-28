@@ -27,7 +27,7 @@ export class BondingCurveContract {
     this.contractScript =
       network === "devnet"
         ? scripts.devnet["hello-world.bc"]
-        : scripts.testnet["hello-world.bc"];
+        : (scripts.testnet as any)["hello-world.bc"];
     this.client = buildClient(network);
   }
 

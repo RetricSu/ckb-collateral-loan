@@ -53,4 +53,4 @@ export const ckbJsVmScript =
 export const contractScript =
   getNetwork() === "devnet"
     ? scripts.devnet["hello-world.bc"]
-    : scripts.testnet["hello-world.bc"];
+    : (scripts.testnet as any)["hello-world.bc"];

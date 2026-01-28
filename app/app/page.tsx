@@ -94,7 +94,7 @@ export default function Home() {
                     {Object.keys(scriptsJson[getNetwork()] || {}).length} contract(s) deployed
                   </span>
                   <div>
-                    {Object.entries(scriptsJson[getNetwork()] || {}).map(
+                    {(Object.entries(scriptsJson[getNetwork()] || {}) as [string, { codeHash: string; hashType: string }][]).map(
                       ([name, info]) => (
                         <div
                           key={name}

@@ -42,7 +42,7 @@ export class CollateralLoanContract {
     this.contractScript =
       network === "devnet"
         ? scripts.devnet["collateral-loan.bc"]
-        : scripts.testnet["collateral-loan.bc"];
+        : (scripts.testnet as any)["collateral-loan.bc"];
     this.xudtScript =
       network === "devnet"
         ? systemScripts.devnet["xudt"].script
@@ -199,7 +199,7 @@ export class CollateralLoanContract {
 
     // Find borrower's UDT cells
     const udtCells: ccc.Cell[] = [];
-    let collectedUdt = 0n;
+    let collectedUdt = BigInt(0);
 
     for await (const cell of signer.client.findCells({
       script: borrowerLock,
@@ -215,7 +215,7 @@ export class CollateralLoanContract {
             const dataBytes = new Uint8Array(
               cell.outputData.match(/.{1,2}/g)!.slice(1).map((b: string) => parseInt(b, 16))
             );
-            let amount = 0n;
+            let amount = BigInt(0);
             for (let i = 0; i < 16 && i < dataBytes.length; i++) {
               amount |= BigInt(dataBytes[i]) << BigInt(i * 8);
             }
@@ -261,7 +261,7 @@ export class CollateralLoanContract {
 
     // Add change UDT output if there's remaining
     const change = collectedUdt - loanId.udtAmount;
-    if (change > 0n) {
+    if (change > BigInt(0)) {
       outputs.push({
         lock: borrowerLock,
         type: actualUdtTypeScript,

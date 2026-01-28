@@ -88,8 +88,8 @@ export default function LoanPage() {
       );
 
       setTxHash(hash);
-    } catch (err: any) {
-      setError(err.message || "Failed to create loan");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to create loan");
     } finally {
       setIsLoading(false);
     }
@@ -135,8 +135,8 @@ export default function LoanPage() {
       const hash = await contract.repayLoan(signer, loanOutPoint, loanId);
 
       setRepayResultTxHash(hash);
-    } catch (err: any) {
-      setRepayError(err.message || "Failed to repay loan");
+    } catch (err: unknown) {
+      setRepayError(err instanceof Error ? err.message : "Failed to repay loan");
     } finally {
       setIsRepaying(false);
     }
@@ -164,8 +164,8 @@ export default function LoanPage() {
 
       const hash = await xudt.transfer(signer, udtRecipient, udtTokenId, amount);
       setUdtTxHash(hash);
-    } catch (err: any) {
-      setUdtError(err.message || "Failed to transfer UDT");
+    } catch (err: unknown) {
+      setUdtError(err instanceof Error ? err.message : "Failed to transfer UDT");
     } finally {
       setIsTransferring(false);
     }
@@ -208,8 +208,8 @@ export default function LoanPage() {
 
       const hash = await contract.liquidateLoan(signer, loanOutPoint, loanId);
       setLiquidateResultTxHash(hash);
-    } catch (err: any) {
-      setLiquidateError(err.message || "Failed to liquidate loan");
+    } catch (err: unknown) {
+      setLiquidateError(err instanceof Error ? err.message : "Failed to liquidate loan");
     } finally {
       setIsLiquidating(false);
     }
@@ -578,6 +578,13 @@ export default function LoanPage() {
               </p>
             </div>
           </div>
+        </div>
+
+        {/* Navigation */}
+        <div className="mt-8 text-center">
+          <a href="/loan-offer" className="text-yellow-400 hover:text-yellow-300 text-sm">
+            &larr; Go to Loan Offer (Lender-first atomic lending)
+          </a>
         </div>
       </div>
     </main>
