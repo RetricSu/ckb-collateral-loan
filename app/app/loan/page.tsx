@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useCcc, useSigner } from "@ckb-ccc/connector-react";
-import { ccc } from "@ckb-ccc/connector-react";
 import ConnectWallet from "../../components/ConnectWallet";
 import { CollateralLoanContract } from "../../utils/collateralLoanContract";
 import { LoanIdCodec } from "../../utils/loanTypes";
@@ -14,16 +13,6 @@ export default function LoanPage() {
   const { client } = useCcc();
   const signer = useSigner();
   const network = getNetwork();
-
-  // Create Loan form state
-  const [lenderAddress, setLenderAddress] = useState("");
-  const [loanUdtTokenId, setLoanUdtTokenId] = useState("");
-  const [loanUdtAmount, setLoanUdtAmount] = useState("");
-  const [collateralAmount, setCollateralAmount] = useState("300");
-  const [deadlineBlocks, setDeadlineBlocks] = useState("100");
-  const [isLoading, setIsLoading] = useState(false);
-  const [txHash, setTxHash] = useState("");
-  const [error, setError] = useState("");
 
   // Repay form state
   const [repayTxHash, setRepayTxHash] = useState("");
@@ -47,54 +36,6 @@ export default function LoanPage() {
   const [liquidateResultTxHash, setLiquidateResultTxHash] = useState("");
   const [liquidateError, setLiquidateError] = useState("");
 
-  // Create loan handler
-  const handleCreateLoan = async () => {
-    if (!signer || !client) {
-      setError("Please connect your wallet first");
-      return;
-    }
-
-    if (!lenderAddress || !loanUdtTokenId || !loanUdtAmount || !collateralAmount || !deadlineBlocks) {
-      setError("Please fill in all fields");
-      return;
-    }
-
-    setIsLoading(true);
-    setError("");
-    setTxHash("");
-
-    try {
-      const contract = new CollateralLoanContract(network);
-
-      // Parse lender address to get lock hash
-      const lenderAddr = await ccc.Address.fromString(lenderAddress, client);
-      const lenderLockHash = ccc.hashCkb(lenderAddr.script.toBytes()).slice(2, 42);
-
-      // Get current block number and add deadline blocks
-      const tipHeader = await client.getTipHeader();
-      const currentBlock = BigInt(tipHeader.number);
-      const deadline = currentBlock + BigInt(deadlineBlocks);
-
-      // Convert CKB to shannons (1 CKB = 10^8 shannons)
-      const collateralShannons = BigInt(parseFloat(collateralAmount) * 1e8);
-
-      const hash = await contract.createLoan(
-        signer,
-        lenderLockHash,
-        loanUdtTokenId,
-        BigInt(loanUdtAmount),
-        deadline,
-        collateralShannons
-      );
-
-      setTxHash(hash);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to create loan");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   // Repay loan handler - atomic repayment (send UDT to lender, get CKB back)
   const handleRepayLoan = async () => {
     if (!signer || !client) {
@@ -103,7 +44,7 @@ export default function LoanPage() {
     }
 
     if (!repayTxHash) {
-      setRepayError("Please provide the loan transaction hash");
+      setRepayError("Please provide the collateral transaction hash");
       return;
     }
 
@@ -123,7 +64,7 @@ export default function LoanPage() {
       // Fetch the loan cell to get the loanId from script args
       const loanCell = await client.getCell(loanOutPoint);
       if (!loanCell) {
-        throw new Error("Loan cell not found. Make sure the transaction is confirmed.");
+        throw new Error("Collateral cell not found. Make sure the transaction is confirmed.");
       }
 
       // Decode loanId from script args
@@ -179,7 +120,7 @@ export default function LoanPage() {
     }
 
     if (!liquidateTxHash) {
-      setLiquidateError("Please provide the loan transaction hash");
+      setLiquidateError("Please provide the collateral transaction hash");
       return;
     }
 
@@ -198,7 +139,7 @@ export default function LoanPage() {
       // Fetch the loan cell to get the loanId
       const loanCell = await client.getCell(loanOutPoint);
       if (!loanCell) {
-        throw new Error("Loan cell not found. Make sure the transaction is confirmed.");
+        throw new Error("Collateral cell not found. Make sure the transaction is confirmed.");
       }
 
       // Decode loanId from script args
@@ -219,117 +160,48 @@ export default function LoanPage() {
     <main className="min-h-screen bg-gray-900 text-white p-8">
       <div className="max-w-4xl mx-auto">
         <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-bold">Collateral Loan</h1>
+          <div>
+            <h1 className="text-3xl font-bold">Manage Collateral Loan</h1>
+            <p className="text-gray-400 text-sm mt-1">Repay or liquidate active loans</p>
+          </div>
           <ConnectWallet />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {/* Create Loan Section */}
-          <div className="bg-gray-800 rounded-lg p-6">
-            <h2 className="text-xl font-semibold mb-4">Create New Loan</h2>
-            <p className="text-gray-400 text-sm mb-4">
-              Lock CKB as collateral. Specify the UDT token and amount you need to
-              repay to get your collateral back.
-            </p>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Lender Address
-                </label>
-                <input
-                  type="text"
-                  value={lenderAddress}
-                  onChange={(e) => setLenderAddress(e.target.value)}
-                  placeholder="ckt1..."
-                  className="w-full bg-gray-700 rounded px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  UDT Token ID (xUDT args)
-                </label>
-                <input
-                  type="text"
-                  value={loanUdtTokenId}
-                  onChange={(e) => setLoanUdtTokenId(e.target.value)}
-                  placeholder="0x..."
-                  className="w-full bg-gray-700 rounded px-3 py-2 text-sm font-mono"
-                />
-                <p className="text-xs text-gray-400 mt-1">
-                  The xUDT type script args identifying the loan token
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  UDT Amount to Repay
-                </label>
-                <input
-                  type="text"
-                  value={loanUdtAmount}
-                  onChange={(e) => setLoanUdtAmount(e.target.value)}
-                  placeholder="1000000"
-                  className="w-full bg-gray-700 rounded px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Collateral Amount (CKB)
-                </label>
-                <input
-                  type="number"
-                  value={collateralAmount}
-                  onChange={(e) => setCollateralAmount(e.target.value)}
-                  min="300"
-                  className="w-full bg-gray-700 rounded px-3 py-2 text-sm"
-                />
-                <p className="text-xs text-gray-400 mt-1">
-                  Minimum 300 CKB (for cell capacity)
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Deadline (blocks from now)
-                </label>
-                <input
-                  type="number"
-                  value={deadlineBlocks}
-                  onChange={(e) => setDeadlineBlocks(e.target.value)}
-                  min="1"
-                  className="w-full bg-gray-700 rounded px-3 py-2 text-sm"
-                />
-              </div>
-
-              <button
-                onClick={handleCreateLoan}
-                disabled={isLoading || !signer}
-                className="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-600 px-4 py-2 rounded font-medium"
-              >
-                {isLoading ? "Creating..." : "Create Loan"}
-              </button>
-
-              {txHash && (
-                <div className="bg-green-900/50 rounded p-3">
-                  <p className="text-sm text-green-400">Loan created!</p>
-                  <p className="text-xs font-mono break-all mt-1">{txHash}</p>
-                </div>
-              )}
-
-              {error && (
-                <div className="bg-red-900/50 rounded p-3">
-                  <p className="text-sm text-red-400">{error}</p>
-                </div>
-              )}
+        {/* How It Works - Updated for lender-first flow */}
+        <div className="bg-gray-800 rounded-lg p-6 mb-8">
+          <h2 className="text-xl font-semibold mb-4">Complete Loan Flow</h2>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-sm">
+            <div className="bg-yellow-900/30 rounded p-3 border border-yellow-800">
+              <h3 className="font-medium text-yellow-400 mb-2">1. Create Offer</h3>
+              <p className="text-gray-400 text-xs">
+                Lender locks UDT with loan terms on the Loan Offer page.
+              </p>
+            </div>
+            <div className="bg-green-900/30 rounded p-3 border border-green-800">
+              <h3 className="font-medium text-green-400 mb-2">2. Accept Offer</h3>
+              <p className="text-gray-400 text-xs">
+                Borrower accepts atomically: gets UDT + locks CKB collateral.
+              </p>
+            </div>
+            <div className="bg-blue-900/30 rounded p-3 border border-blue-800">
+              <h3 className="font-medium text-blue-400 mb-2">3. Repay Loan</h3>
+              <p className="text-gray-400 text-xs">
+                Borrower repays atomically: UDT to lender + CKB back.
+              </p>
+            </div>
+            <div className="bg-red-900/30 rounded p-3 border border-red-800">
+              <h3 className="font-medium text-red-400 mb-2">4. Or Liquidate</h3>
+              <p className="text-gray-400 text-xs">
+                If borrower misses deadline, lender claims CKB collateral.
+              </p>
             </div>
           </div>
+        </div>
 
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {/* Repay Loan Section */}
           <div className="bg-gray-800 rounded-lg p-6">
-            <h2 className="text-xl font-semibold mb-4">Repay Loan</h2>
+            <h2 className="text-xl font-semibold mb-4 text-blue-400">Repay Loan (Borrower)</h2>
             <p className="text-gray-400 text-sm mb-4">
               Atomic repayment: Send UDT to lender and get your CKB collateral back
               in a single transaction. You must have enough UDT balance.
@@ -338,7 +210,7 @@ export default function LoanPage() {
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">
-                  Loan Transaction Hash
+                  Collateral Transaction Hash
                 </label>
                 <input
                   type="text"
@@ -347,6 +219,9 @@ export default function LoanPage() {
                   placeholder="0x..."
                   className="w-full bg-gray-700 rounded px-3 py-2 text-sm font-mono"
                 />
+                <p className="text-xs text-gray-400 mt-1">
+                  The tx hash from when you accepted the loan offer
+                </p>
               </div>
 
               <div>
@@ -391,14 +266,83 @@ export default function LoanPage() {
               </div>
             </div>
           </div>
+
+          {/* Liquidate Section */}
+          <div className="bg-gray-800 rounded-lg p-6">
+            <h2 className="text-xl font-semibold mb-4 text-red-400">Liquidate Loan (Lender)</h2>
+            <p className="text-gray-400 text-sm mb-4">
+              If the borrower hasn&apos;t repaid by the deadline, claim the CKB collateral.
+              You must be the lender specified in the loan.
+            </p>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  Collateral Transaction Hash
+                </label>
+                <input
+                  type="text"
+                  value={liquidateTxHash}
+                  onChange={(e) => setLiquidateTxHash(e.target.value)}
+                  placeholder="0x..."
+                  className="w-full bg-gray-700 rounded px-3 py-2 text-sm font-mono"
+                />
+                <p className="text-xs text-gray-400 mt-1">
+                  The tx hash from when the borrower accepted your offer
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  Output Index
+                </label>
+                <input
+                  type="number"
+                  value={liquidateIndex}
+                  onChange={(e) => setLiquidateIndex(e.target.value)}
+                  min="0"
+                  className="w-full bg-gray-700 rounded px-3 py-2 text-sm"
+                />
+              </div>
+
+              <button
+                onClick={handleLiquidateLoan}
+                disabled={isLiquidating || !signer}
+                className="w-full bg-red-600 hover:bg-red-700 disabled:bg-gray-600 px-4 py-2 rounded font-medium"
+              >
+                {isLiquidating ? "Liquidating..." : "Liquidate Loan"}
+              </button>
+
+              {liquidateResultTxHash && (
+                <div className="bg-green-900/50 rounded p-3">
+                  <p className="text-sm text-green-400">Liquidation successful!</p>
+                  <p className="text-xs font-mono break-all mt-1">{liquidateResultTxHash}</p>
+                </div>
+              )}
+
+              {liquidateError && (
+                <div className="bg-red-900/50 rounded p-3">
+                  <p className="text-sm text-red-400">{liquidateError}</p>
+                </div>
+              )}
+
+              <div className="bg-red-900/20 rounded p-3 border border-red-800">
+                <h4 className="font-medium text-red-400 text-sm mb-2">Requirements</h4>
+                <ul className="text-xs text-gray-300 space-y-1 list-disc list-inside">
+                  <li>The repay deadline must have passed</li>
+                  <li>You must be the lender specified in the loan</li>
+                  <li>The loan must not have been repaid</li>
+                </ul>
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* UDT Transfer Section */}
         <div className="mt-8 bg-gray-800 rounded-lg p-6">
-          <h2 className="text-xl font-semibold mb-4">Transfer UDT (Loan Token)</h2>
+          <h2 className="text-xl font-semibold mb-4 text-purple-400">Transfer UDT (Utility)</h2>
           <p className="text-gray-400 text-sm mb-4">
-            Transfer xUDT tokens between addresses. Use this for the lender to send
-            loan tokens to the borrower initially.
+            Transfer xUDT tokens between addresses. Useful for general token transfers.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -464,118 +408,16 @@ export default function LoanPage() {
               )}
             </div>
 
-            <div className="bg-gray-700/50 rounded p-4">
-              <h3 className="font-medium text-purple-400 mb-3">Loan Flow (Atomic Repayment)</h3>
-              <ol className="text-sm text-gray-300 space-y-2 list-decimal list-inside">
-                <li>Borrower creates loan (locks CKB, specifies UDT terms)</li>
-                <li>Lender sends UDT to borrower (the loan)</li>
-                <li>Borrower uses UDT for their purpose</li>
-                <li>Borrower repays atomically (UDT to lender + CKB back)</li>
-              </ol>
-              <p className="text-xs text-gray-400 mt-3">
-                If borrower doesn&apos;t repay by deadline, lender can liquidate
-                the CKB collateral.
+            <div className="bg-purple-900/20 rounded p-4 border border-purple-800">
+              <h3 className="font-medium text-purple-400 mb-3">About UDT Transfers</h3>
+              <p className="text-sm text-gray-300">
+                This is a general utility for transferring xUDT tokens. In the loan flow,
+                UDT transfers happen automatically:
               </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Liquidate Section (for Lender) */}
-        <div className="mt-8 bg-gray-800 rounded-lg p-6">
-          <h2 className="text-xl font-semibold mb-4 text-red-400">Liquidate Loan (Lender Only)</h2>
-          <p className="text-gray-400 text-sm mb-4">
-            If the borrower hasn&apos;t repaid by the deadline, the lender can claim the
-            CKB collateral. You must be the lender specified in the loan.
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Loan Transaction Hash
-                </label>
-                <input
-                  type="text"
-                  value={liquidateTxHash}
-                  onChange={(e) => setLiquidateTxHash(e.target.value)}
-                  placeholder="0x..."
-                  className="w-full bg-gray-700 rounded px-3 py-2 text-sm font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  Output Index
-                </label>
-                <input
-                  type="number"
-                  value={liquidateIndex}
-                  onChange={(e) => setLiquidateIndex(e.target.value)}
-                  min="0"
-                  className="w-full bg-gray-700 rounded px-3 py-2 text-sm"
-                />
-              </div>
-
-              <button
-                onClick={handleLiquidateLoan}
-                disabled={isLiquidating || !signer}
-                className="w-full bg-red-600 hover:bg-red-700 disabled:bg-gray-600 px-4 py-2 rounded font-medium"
-              >
-                {isLiquidating ? "Liquidating..." : "Liquidate Loan"}
-              </button>
-
-              {liquidateResultTxHash && (
-                <div className="bg-green-900/50 rounded p-3">
-                  <p className="text-sm text-green-400">Liquidation successful!</p>
-                  <p className="text-xs font-mono break-all mt-1">{liquidateResultTxHash}</p>
-                </div>
-              )}
-
-              {liquidateError && (
-                <div className="bg-red-900/50 rounded p-3">
-                  <p className="text-sm text-red-400">{liquidateError}</p>
-                </div>
-              )}
-            </div>
-
-            <div className="bg-red-900/20 rounded p-4 border border-red-800">
-              <h3 className="font-medium text-red-400 mb-3">Requirements</h3>
-              <ul className="text-sm text-gray-300 space-y-2 list-disc list-inside">
-                <li>The deadline block must have passed</li>
-                <li>You must be the lender specified in the loan</li>
-                <li>You need at least one cell to prove your identity</li>
+              <ul className="text-xs text-gray-400 mt-2 space-y-1 list-disc list-inside">
+                <li>When borrower accepts offer → UDT goes to borrower</li>
+                <li>When borrower repays → UDT goes to lender</li>
               </ul>
-              <p className="text-xs text-gray-400 mt-3">
-                The collateral will be sent to your address.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Info Section */}
-        <div className="mt-8 bg-gray-800 rounded-lg p-6">
-          <h2 className="text-xl font-semibold mb-4">How It Works</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
-            <div>
-              <h3 className="font-medium text-green-400 mb-2">1. Create Loan</h3>
-              <p className="text-gray-400">
-                Lock CKB as collateral and specify the UDT token and amount
-                required for repayment. Share the loan tx hash with the lender.
-              </p>
-            </div>
-            <div>
-              <h3 className="font-medium text-blue-400 mb-2">2. Atomic Repay</h3>
-              <p className="text-gray-400">
-                Repay atomically: your UDT goes to the lender and your CKB
-                collateral comes back to you in a single transaction.
-              </p>
-            </div>
-            <div>
-              <h3 className="font-medium text-red-400 mb-2">3. Liquidate</h3>
-              <p className="text-gray-400">
-                If the borrower doesn&apos;t repay by the deadline, the lender
-                can claim the CKB collateral.
-              </p>
             </div>
           </div>
         </div>
@@ -583,7 +425,7 @@ export default function LoanPage() {
         {/* Navigation */}
         <div className="mt-8 text-center">
           <a href="/loan-offer" className="text-yellow-400 hover:text-yellow-300 text-sm">
-            &larr; Go to Loan Offer (Lender-first atomic lending)
+            &larr; Go to Loan Offer (Create/Accept offers)
           </a>
         </div>
       </div>
