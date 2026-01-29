@@ -112,8 +112,8 @@ describe("loan-offer contract", () => {
     const borrowerLock = lenderLock;
     const borrowerLockHash = lenderLockHash;
 
-    // UDT setup
-    const udtTokenId = "0x" + lenderLockHash;
+    // UDT setup - xUDT requires full 32-byte lock hash as owner
+    const udtTokenId = ccc.hashCkb(lenderLock.toBytes()); // Full 32-byte hash
     const udtTypeScript = buildUdtTypeScript(udtTokenId);
     const udtTypeHash = ccc.hashCkb(udtTypeScript.toBytes()).slice(2);
 
@@ -166,7 +166,7 @@ describe("loan-offer contract", () => {
         {
           lock: loanOfferScript,
           type: udtTypeScript,
-          capacity: ccc.fixedPointFrom(200),
+          capacity: ccc.fixedPointFrom(350), // Need more capacity for large script args
         },
       ],
       outputsData: [hexFrom(encodeUdtAmount(UDT_AMOUNT))],
@@ -248,7 +248,8 @@ describe("loan-offer contract", () => {
     const lenderLock = (await signer.getRecommendedAddressObj()).script;
     const lenderLockHash = ccc.hashCkb(lenderLock.toBytes()).slice(2, 42);
 
-    const udtTokenId = "0x" + lenderLockHash;
+    // xUDT requires full 32-byte lock hash as owner
+    const udtTokenId = ccc.hashCkb(lenderLock.toBytes());
     const udtTypeScript = buildUdtTypeScript(udtTokenId);
     const udtTypeHash = ccc.hashCkb(udtTypeScript.toBytes()).slice(2);
 
@@ -300,7 +301,7 @@ describe("loan-offer contract", () => {
         {
           lock: loanOfferScript,
           type: udtTypeScript,
-          capacity: ccc.fixedPointFrom(200),
+          capacity: ccc.fixedPointFrom(350), // Need more capacity for large script args
         },
       ],
       outputsData: [hexFrom(encodeUdtAmount(UDT_AMOUNT))],

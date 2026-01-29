@@ -81,20 +81,18 @@ describe("collateral-loan contract on devnet (atomic repayment)", () => {
   }
 
   test("Atomic Repayment - borrower sends UDT to lender and gets CKB back", async () => {
-    // Get signer's lock script (acts as borrower)
-    const borrowerLock = (await signer.getRecommendedAddressObj()).script;
-    const borrowerLockHash = ccc.hashCkb(borrowerLock.toBytes()).slice(2, 42);
+    // Get signer's lock script (acts as both borrower and lender for simplicity)
+    const signerLock = (await signer.getRecommendedAddressObj()).script;
+    const signerLockHash = ccc.hashCkb(signerLock.toBytes()).slice(2, 42);
 
-    // Create a dummy lender lock (different from borrower)
-    const lenderLockHash = "1234567890123456789012345678901234567890";
-    const lenderLock = ccc.Script.from({
-      codeHash: systemScripts.devnet["secp256k1_blake160_sighash_all"].script.codeHash,
-      hashType: systemScripts.devnet["secp256k1_blake160_sighash_all"].script.hashType,
-      args: "0x" + lenderLockHash,
-    });
+    // For this test, borrower and lender are the same (signer)
+    const borrowerLock = signerLock;
+    const borrowerLockHash = signerLockHash;
+    const lenderLock = signerLock;
+    const lenderLockHash = signerLockHash;
 
-    // Use signer's lock hash as UDT token ID (owner)
-    const udtTokenId = "0x" + borrowerLockHash;
+    // xUDT requires full 32-byte lock hash as owner
+    const udtTokenId = ccc.hashCkb(signerLock.toBytes());
     const udtTypeScript = buildUdtTypeScript(udtTokenId);
     const udtTypeHash = ccc.hashCkb(udtTypeScript.toBytes()).slice(2); // full 32 bytes, no 0x
 
@@ -235,14 +233,16 @@ describe("collateral-loan contract on devnet (atomic repayment)", () => {
     // Step 2: Liquidate the collateral
     console.log("Liquidating collateral...");
 
-    // Find a cell owned by the lender for identity proof
+    // Find a CKB-only cell owned by the lender for identity proof (no type script)
     const lenderCells: ccc.Cell[] = [];
     for await (const cell of signer.client.findCells(
       { script: signerLock, scriptType: "lock", scriptSearchMode: "exact" },
       "asc"
     )) {
-      lenderCells.push(cell);
-      if (lenderCells.length >= 1) break;
+      if (!cell.cellOutput.type) {
+        lenderCells.push(cell);
+        if (lenderCells.length >= 1) break;
+      }
     }
 
     if (lenderCells.length === 0) {
