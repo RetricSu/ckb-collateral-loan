@@ -39,8 +39,8 @@ export default function Home() {
             Trustless Collateral Loans on CKB
           </h2>
           <p className="text-xl text-gray-600 dark:text-gray-400 mb-8">
-            Lock CKB as collateral with HTLC-based smart contracts.
-            Repay with a secret preimage or let the lender claim after deadline.
+            Atomic lending without multisig. Lenders create offers, borrowers accept atomically.
+            All transactions are trustless and enforced by smart contracts.
           </p>
           <Link
             href="/loan"
@@ -55,26 +55,33 @@ export default function Home() {
           <h3 className="text-xl font-semibold flex items-center gap-2">
             <span className="text-2xl">🔄</span> How It Works
           </h3>
-          <div className="grid sm:grid-cols-3 gap-4">
+          <div className="grid sm:grid-cols-4 gap-4">
             <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
               <div className="text-3xl mb-3">1️⃣</div>
-              <h4 className="font-medium mb-2">Create Loan</h4>
+              <h4 className="font-medium mb-2">Create Offer</h4>
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                Borrower locks CKB as collateral with a secret preimage hash and deadline.
+                Lender locks UDT tokens with loan terms (interest, collateral, deadline).
               </p>
             </div>
             <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
               <div className="text-3xl mb-3">2️⃣</div>
-              <h4 className="font-medium mb-2">Repay</h4>
+              <h4 className="font-medium mb-2">Accept Offer</h4>
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                Borrower reveals the preimage to reclaim collateral before deadline.
+                Borrower accepts atomically: receives UDT and locks CKB collateral.
               </p>
             </div>
             <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
               <div className="text-3xl mb-3">3️⃣</div>
+              <h4 className="font-medium mb-2">Repay</h4>
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                Borrower repays UDT (principal + interest) to get CKB collateral back.
+              </p>
+            </div>
+            <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 bg-white/50 dark:bg-gray-800/50">
+              <div className="text-3xl mb-3">4️⃣</div>
               <h4 className="font-medium mb-2">Liquidate</h4>
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                If borrower defaults, lender claims collateral after deadline passes.
+                If borrower defaults, lender claims CKB collateral after deadline.
               </p>
             </div>
           </div>
